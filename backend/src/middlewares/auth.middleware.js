@@ -49,6 +49,29 @@ export const auth = async (req, res, next) => {
   }
 };
 
+export const optionalAuth = async (req, res, next) => {
+  const token = req.cookies?.token;
+
+  if (!token) {
+    return next();
+  }
+
+  try {
+    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    const user = await User.findById(decoded.id).select("role isBanned");
+
+    if (!user || user.isBanned) {
+      return next();
+    }
+
+    req.user = { ...decoded, role: user.role };
+  } catch (err) {
+    console.error("Optional token verification error:", err.message);
+  }
+
+  return next();
+};
+
 export const requireAdmin = (req, res, next) => {
   if (req.user?.role !== "ADMIN" && req.user?.role !== "SUPER_ADMIN") {
     return res.status(403).json({ message: "?????? ????? ???? ???" });

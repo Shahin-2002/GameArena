@@ -26,11 +26,42 @@ const tournamentSchema = new mongoose.Schema(
       required: true,
       min: 0,
     },
+    entryType: {
+      type: String,
+      enum: ["PAID", "FREE"],
+      default: "PAID",
+    },
     prize: {
       type: String,
       trim: true,
       maxlength: 120,
     },
+    prizeType: {
+      type: String,
+      enum: ["CASH", "SCORE"],
+      default: "CASH",
+    },
+    winnersCount: {
+      type: Number,
+      default: 1,
+      min: 1,
+      max: 3,
+    },
+    prizes: [
+      {
+        place: {
+          type: Number,
+          required: true,
+          min: 1,
+          max: 3,
+        },
+        amount: {
+          type: Number,
+          required: true,
+          min: 1,
+        },
+      },
+    ],
     startAt: {
       type: Date,
       required: true,

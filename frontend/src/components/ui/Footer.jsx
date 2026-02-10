@@ -1,5 +1,5 @@
 import React from 'react';
-import { Zap } from 'lucide-react';
+import { Instagram, MessageCircle, Twitter, Zap } from 'lucide-react';
 function Footer() {
   return (
     <>
@@ -66,21 +66,24 @@ function Footer() {
               <div className="flex gap-3">
                 <a
                   href="#"
-                  className="w-10 h-10 bg-gray-800 rounded-lg flex items-center justify-center hover:bg-purple-600 transition"
+                  className="w-10 h-10 rounded-lg flex items-center justify-center bg-gray-800 text-gray-200 transition-colors hover:bg-[#E4405F] hover:text-white"
+                  aria-label="Instagram"
                 >
-                  <span className="text-sm">IG</span>
+                  <Instagram className="h-5 w-5" />
                 </a>
                 <a
                   href="#"
-                  className="w-10 h-10 bg-gray-800 rounded-lg flex items-center justify-center hover:bg-purple-600 transition"
+                  className="w-10 h-10 rounded-lg flex items-center justify-center bg-gray-800 text-gray-200 transition-colors hover:bg-[#1DA1F2] hover:text-white"
+                  aria-label="Twitter"
                 >
-                  <span className="text-sm">TW</span>
+                  <Twitter className="h-5 w-5" />
                 </a>
                 <a
                   href="#"
-                  className="w-10 h-10 bg-gray-800 rounded-lg flex items-center justify-center hover:bg-purple-600 transition"
+                  className="w-10 h-10 rounded-lg flex items-center justify-center bg-gray-800 text-gray-200 transition-colors hover:bg-[#5865F2] hover:text-white"
+                  aria-label="Discord"
                 >
-                  <span className="text-sm">DC</span>
+                  <MessageCircle className="h-5 w-5" />
                 </a>
               </div>
             </div>

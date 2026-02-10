@@ -59,6 +59,23 @@ export default function TournamentsPage() {
 
   const formatCurrency = (value) =>
     new Intl.NumberFormat('fa-IR').format(Number.isFinite(value) ? value : 0);
+  const formatNumber = (value) =>
+    new Intl.NumberFormat('fa-IR').format(Number.isFinite(value) ? value : 0);
+
+  const buildPrizeLabel = (tournament) => {
+    if (!tournament) return 'اعلام نشده';
+    const prizes = Array.isArray(tournament.prizes) ? tournament.prizes : [];
+    if (prizes.length === 0) {
+      return tournament.prize || 'اعلام نشده';
+    }
+    const typeLabel = tournament.prizeType === 'SCORE' ? 'امتیاز' : 'تومان';
+    const formatAmount =
+      tournament.prizeType === 'SCORE' ? formatNumber : formatCurrency;
+    const parts = prizes
+      .sort((a, b) => (a.place || 0) - (b.place || 0))
+      .map((item) => `نفر ${item.place}: ${formatAmount(item.amount)} ${typeLabel}`);
+    return parts.join(' / ');
+  };
 
   const formatDateTime = (value) => {
     if (!value) return 'نامشخص';
@@ -443,11 +460,13 @@ export default function TournamentsPage() {
                         </div>
                         <div className="flex items-center gap-2">
                           <Wallet className="h-4 w-4 text-purple-300" />
-                          ورودی {formatCurrency(item.entryFee)} تومان
+                          {item.entryType === 'FREE' || item.entryFee === 0
+                            ? 'ورودی رایگان'
+                            : `ورودی ${formatCurrency(item.entryFee)} تومان`}
                         </div>
                         <div className="flex items-center gap-2">
                           <Trophy className="h-4 w-4 text-purple-300" />
-                          جایزه {item.prize || 'اعلام نشده'}
+                          جایزه {buildPrizeLabel(item)}
                         </div>
                       </div>
 
@@ -511,13 +530,16 @@ export default function TournamentsPage() {
                   <div className="rounded-2xl border border-gray-800 bg-gray-950/60 p-3 text-center">
                     <p className="text-xs text-gray-400">ورودی</p>
                     <p className="mt-2 text-lg font-semibold text-purple-200">
-                      {formatCurrency(selectedTournament?.entryFee)} تومان
+                      {selectedTournament?.entryType === 'FREE' ||
+                      selectedTournament?.entryFee === 0
+                        ? 'رایگان'
+                        : `${formatCurrency(selectedTournament?.entryFee)} تومان`}
                     </p>
                   </div>
                   <div className="rounded-2xl border border-gray-800 bg-gray-950/60 p-3 text-center">
                     <p className="text-xs text-gray-400">جایزه</p>
                     <p className="mt-2 text-lg font-semibold text-emerald-200">
-                      {selectedTournament?.prize || 'اعلام نشده'}
+                      {buildPrizeLabel(selectedTournament)}
                     </p>
                   </div>
                   <div className="rounded-2xl border border-gray-800 bg-gray-950/60 p-3 text-center">
@@ -598,29 +620,36 @@ export default function TournamentsPage() {
                   />
                 </div>
 
-                <div className="rounded-2xl border border-gray-800 bg-gray-950/60 p-4 text-xs text-gray-300">
-                  <div className="flex items-center justify-between">
-                    <span>موجودی کیف پول شما</span>
-                    <span className="text-purple-200">
-                      {formatCurrency(walletBalance)} تومان
-                    </span>
+                {selectedTournament?.entryType === 'FREE' ||
+                selectedTournament?.entryFee === 0 ? (
+                  <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-4 text-xs text-emerald-200">
+                    این تورنمنت ورودی رایگان دارد و نیازی به پرداخت نیست.
                   </div>
-                  <div className="mt-2 flex items-center justify-between">
-                    <span>هزینه ورودی تورنمنت</span>
-                    <span className="text-emerald-200">
-                      {formatCurrency(selectedTournament?.entryFee)} تومان
-                    </span>
+                ) : (
+                  <div className="rounded-2xl border border-gray-800 bg-gray-950/60 p-4 text-xs text-gray-300">
+                    <div className="flex items-center justify-between">
+                      <span>موجودی کیف پول شما</span>
+                      <span className="text-purple-200">
+                        {formatCurrency(walletBalance)} تومان
+                      </span>
+                    </div>
+                    <div className="mt-2 flex items-center justify-between">
+                      <span>هزینه ورودی تورنمنت</span>
+                      <span className="text-emerald-200">
+                        {formatCurrency(selectedTournament?.entryFee)} تومان
+                      </span>
+                    </div>
+                    <div className="mt-2 flex items-center justify-between border-t border-gray-800 pt-2">
+                      <span>مانده پس از پرداخت</span>
+                      <span className="text-gray-200">
+                        {formatCurrency(
+                          (walletBalance || 0) - (selectedTournament?.entryFee || 0),
+                        )}{' '}
+                        تومان
+                      </span>
+                    </div>
                   </div>
-                  <div className="mt-2 flex items-center justify-between border-t border-gray-800 pt-2">
-                    <span>مانده پس از پرداخت</span>
-                    <span className="text-gray-200">
-                      {formatCurrency(
-                        (walletBalance || 0) - (selectedTournament?.entryFee || 0),
-                      )}{' '}
-                      تومان
-                    </span>
-                  </div>
-                </div>
+                )}
 
                 <label className="flex items-center gap-2 text-xs text-gray-300">
                   <input

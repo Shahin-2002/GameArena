@@ -38,7 +38,11 @@ const normalizeTournament = (tournament, filledCount = 0) => ({
   game: tournament.game,
   format: tournament.format,
   entryFee: tournament.entryFee,
+  entryType: tournament.entryType,
   prize: tournament.prize,
+  prizeType: tournament.prizeType,
+  winnersCount: tournament.winnersCount,
+  prizes: tournament.prizes || [],
   startAt: tournament.startAt,
   status: tournament.status,
   slots: tournament.slots,
@@ -49,6 +53,43 @@ const normalizeTournament = (tournament, filledCount = 0) => ({
   createdAt: tournament.createdAt,
   updatedAt: tournament.updatedAt,
 });
+
+const normalizeEntryType = (value) => normalizeText(value).toUpperCase();
+
+const normalizePrizeType = (value) => normalizeText(value).toUpperCase();
+
+const normalizePrizes = (rawPrizes, winnersCount) => {
+  if (!Array.isArray(rawPrizes)) return [];
+  const seen = new Set();
+  const prizes = rawPrizes
+    .map((item) => ({
+      place: Number(item?.place),
+      amount: Number(item?.amount),
+    }))
+    .filter(
+      (item) =>
+        Number.isFinite(item.place) &&
+        item.place >= 1 &&
+        item.place <= 3 &&
+        Number.isFinite(item.amount) &&
+        item.amount > 0 &&
+        !seen.has(item.place) &&
+        seen.add(item.place),
+    )
+    .sort((a, b) => a.place - b.place);
+
+  if (Number.isFinite(winnersCount) && winnersCount > 0) {
+    const required = new Set(
+      Array.from({ length: winnersCount }, (_, i) => i + 1),
+    );
+    prizes.forEach((p) => required.delete(p.place));
+    if (required.size > 0) {
+      return null;
+    }
+  }
+
+  return prizes;
+};
 
 export const listTournaments = async (req, res) => {
   try {
@@ -137,6 +178,8 @@ export const createTournament = async (req, res) => {
     const game = normalizeText(req.body?.game);
     const format = normalizeText(req.body?.format);
     const prize = normalizeText(req.body?.prize);
+    const entryType = normalizeEntryType(req.body?.entryType) || "PAID";
+    const prizeType = normalizePrizeType(req.body?.prizeType) || "CASH";
     const level = normalizeText(req.body?.level);
     const organizer = normalizeText(req.body?.organizer);
     const description = normalizeText(req.body?.description);
@@ -144,6 +187,8 @@ export const createTournament = async (req, res) => {
     const startAt = new Date(req.body?.startAt);
     const entryFee = Number(req.body?.entryFee);
     const slots = Number(req.body?.slots);
+    const winnersCount = Number(req.body?.winnersCount || 1);
+    const prizes = normalizePrizes(req.body?.prizes, winnersCount);
 
     if (!title || title.length < 3) {
       return res.status(400).json({ message: "????? ?????? ???" });
@@ -151,8 +196,23 @@ export const createTournament = async (req, res) => {
     if (!game || game.length < 2) {
       return res.status(400).json({ message: "???? ?????? ???" });
     }
+    if (!["PAID", "FREE"].includes(entryType)) {
+      return res.status(400).json({ message: "????? ????? ??????? ???" });
+    }
+    if (!["CASH", "SCORE"].includes(prizeType)) {
+      return res.status(400).json({ message: "????? ????? ??????? ???" });
+    }
     if (!Number.isFinite(entryFee) || entryFee < 0) {
       return res.status(400).json({ message: "????? ????? ??????? ???" });
+    }
+    if (entryType === "FREE" && entryFee !== 0) {
+      return res.status(400).json({ message: "????? ????? ??????? ???" });
+    }
+    if (!Number.isFinite(winnersCount) || winnersCount < 1 || winnersCount > 3) {
+      return res.status(400).json({ message: "????? ??????? ???" });
+    }
+    if (prizes === null) {
+      return res.status(400).json({ message: "????? ??????? ???" });
     }
     if (!Number.isFinite(slots) || slots < 2) {
       return res.status(400).json({ message: "????? ??????? ???" });
@@ -165,8 +225,12 @@ export const createTournament = async (req, res) => {
       title,
       game,
       format,
-      entryFee,
+      entryFee: entryType === "FREE" ? 0 : entryFee,
+      entryType,
       prize,
+      prizeType,
+      winnersCount,
+      prizes,
       startAt,
       status: ["OPEN", "CLOSED", "DRAFT", "ARCHIVED"].includes(status)
         ? status
@@ -197,6 +261,42 @@ export const updateTournament = async (req, res) => {
     if (req.body?.game !== undefined) payload.game = normalizeText(req.body.game);
     if (req.body?.format !== undefined) payload.format = normalizeText(req.body.format);
     if (req.body?.prize !== undefined) payload.prize = normalizeText(req.body.prize);
+    if (req.body?.entryType !== undefined) {
+      const entryType = normalizeEntryType(req.body.entryType);
+      if (!["PAID", "FREE"].includes(entryType)) {
+        return res.status(400).json({ message: "????? ??????? ???" });
+      }
+      payload.entryType = entryType;
+      if (entryType === "FREE") {
+        payload.entryFee = 0;
+      }
+    }
+    if (req.body?.prizeType !== undefined) {
+      const prizeType = normalizePrizeType(req.body.prizeType);
+      if (!["CASH", "SCORE"].includes(prizeType)) {
+        return res.status(400).json({ message: "????? ??????? ???" });
+      }
+      payload.prizeType = prizeType;
+    }
+    if (req.body?.winnersCount !== undefined) {
+      const winnersCount = Number(req.body.winnersCount);
+      if (!Number.isFinite(winnersCount) || winnersCount < 1 || winnersCount > 3) {
+        return res.status(400).json({ message: "????? ??????? ???" });
+      }
+      payload.winnersCount = winnersCount;
+    }
+    if (req.body?.prizes !== undefined) {
+      const winnersCount = Number.isFinite(payload.winnersCount)
+        ? payload.winnersCount
+        : Number.isFinite(Number(req.body?.winnersCount))
+          ? Number(req.body?.winnersCount)
+          : undefined;
+      const normalized = normalizePrizes(req.body.prizes, winnersCount);
+      if (normalized === null) {
+        return res.status(400).json({ message: "????? ??????? ???" });
+      }
+      payload.prizes = normalized;
+    }
     if (req.body?.level !== undefined) payload.level = normalizeText(req.body.level);
     if (req.body?.organizer !== undefined)
       payload.organizer = normalizeText(req.body.organizer);
@@ -215,7 +315,11 @@ export const updateTournament = async (req, res) => {
       if (!Number.isFinite(entryFee) || entryFee < 0) {
         return res.status(400).json({ message: "????? ????? ??????? ???" });
       }
-      payload.entryFee = entryFee;
+      if (payload.entryType === "FREE") {
+        payload.entryFee = 0;
+      } else {
+        payload.entryFee = entryFee;
+      }
     }
 
     if (req.body?.slots !== undefined) {
@@ -320,6 +424,10 @@ export const listMyRegistrations = async (req, res) => {
               startAt: registration.tournament.startAt,
               level: registration.tournament.level,
               prize: registration.tournament.prize,
+              entryType: registration.tournament.entryType,
+              prizeType: registration.tournament.prizeType,
+              winnersCount: registration.tournament.winnersCount,
+              prizes: registration.tournament.prizes || [],
               status: registration.tournament.status,
             }
           : null,
@@ -454,13 +562,15 @@ export const createRegistration = async (req, res) => {
       return res.status(401).json({ message: "????? ???? ???" });
     }
 
-    if ((user.wallet?.balance ?? 0) < tournament.entryFee) {
+    if (tournament.entryFee > 0 && (user.wallet?.balance ?? 0) < tournament.entryFee) {
       return res.status(400).json({ message: "?????? ??? ??? ???? ????" });
     }
 
-    user.wallet.balance -= tournament.entryFee;
-    user.walletHistory.push({ amount: -tournament.entryFee });
-    await user.save();
+    if (tournament.entryFee > 0) {
+      user.wallet.balance -= tournament.entryFee;
+      user.walletHistory.push({ amount: -tournament.entryFee });
+      await user.save();
+    }
 
     const registration = await TournamentRegistration.create({
       tournament: id,

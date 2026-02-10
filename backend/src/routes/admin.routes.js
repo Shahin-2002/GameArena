@@ -10,6 +10,11 @@ import {
   updateUserRole,
 } from "../controllers/admin.controller.js";
 import {
+  createRechargeCode,
+  deleteRechargeCode,
+  listRechargeCodes,
+} from "../controllers/recharge.controller.js";
+import {
   createTournament,
   listAdminTournaments,
   listTournamentRegistrations,
@@ -36,6 +41,9 @@ router.patch("/users/:id/role", requireSuperAdmin, updateUserRole);
 router.patch("/users/:id/wallet/credit", requireSuperAdmin, creditUserWallet);
 router.patch("/users/:id/scores", updateUserScore);
 router.delete("/users/:id", deleteUserByAdmin);
+router.post("/recharge-codes", createRechargeCode);
+router.get("/recharge-codes", listRechargeCodes);
+router.delete("/recharge-codes/:id", deleteRechargeCode);
 
 router.get("/tickets", listAllTickets);
 router.get("/tickets/:id", getTicketByAdmin);

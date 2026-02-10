@@ -9,7 +9,6 @@ import {
   Wallet,
   ShoppingBag,
   ShieldCheck,
-  ServerCog,
   Bell,
   MessageSquare,
   Send,
@@ -83,36 +82,6 @@ const recentOrders = [
   },
 ];
 
-const quickActions = [
-  {
-    title: 'مدیریت نقش‌ها',
-    desc: 'سطوح دسترسی ادمین‌ها',
-    icon: <ShieldCheck className="h-5 w-5" />,
-  },
-  {
-    title: 'کنترل سرور',
-    desc: 'مانیتورینگ و لاگ‌ها',
-    icon: <ServerCog className="h-5 w-5" />,
-  },
-  {
-    title: 'اعلان‌های فوری',
-    desc: 'ارسال پیام عمومی',
-    icon: <Bell className="h-5 w-5" />,
-  },
-  {
-    title: 'گزارش تخلف',
-    desc: 'رسیدگی به ریپورت‌ها',
-    icon: <AlertTriangle className="h-5 w-5" />,
-  },
-];
-
-const systemStatus = [
-  { label: 'API اصلی', value: 'پایدار', tone: 'text-emerald-300' },
-  { label: 'پرداخت‌ها', value: 'نوسان جزئی', tone: 'text-amber-300' },
-  { label: 'ماژول مسابقات', value: 'پایدار', tone: 'text-emerald-300' },
-  { label: 'سرور فایل', value: 'نیاز به بررسی', tone: 'text-rose-300' },
-];
-
 const scoreOptions = [
   { key: 'plato', label: 'پلاتو' },
   { key: 'pubg', label: 'پابجی' },
@@ -139,6 +108,7 @@ export default function AdminPanelPage() {
   );
   const isSuperAdmin =
     currentUser?.role?.toUpperCase?.() === 'SUPER_ADMIN';
+
   const [users, setUsers] = useState([]);
   const [totalUsers, setTotalUsers] = useState(0);
   const [usersLoading, setUsersLoading] = useState(true);
@@ -178,7 +148,15 @@ export default function AdminPanelPage() {
     game: tournamentGames[0],
     format: '',
     entryFee: '',
+    entryType: 'PAID',
     prize: '',
+    prizeType: 'CASH',
+    winnersCount: '1',
+    prizes: {
+      1: '',
+      2: '',
+      3: '',
+    },
     startAt: '',
     slots: '',
     level: tournamentLevels[0],
@@ -216,6 +194,21 @@ export default function AdminPanelPage() {
     error: '',
     success: '',
   });
+  const [rechargeForm, setRechargeForm] = useState({
+    code: '',
+    amount: '',
+    maxUses: '1',
+    expiresInDays: '',
+  });
+  const [rechargeStatus, setRechargeStatus] = useState({
+    loading: false,
+    error: '',
+    success: '',
+  });
+  const [rechargeCodes, setRechargeCodes] = useState([]);
+  const [rechargeCodesLoading, setRechargeCodesLoading] = useState(true);
+  const [rechargeCodesError, setRechargeCodesError] = useState('');
+  const [rechargeDeleteId, setRechargeDeleteId] = useState('');
 
   const adminShortcuts = useMemo(() => {
     const priority = { SUPER_ADMIN: 0, ADMIN: 1, USER: 2 };
@@ -234,6 +227,36 @@ export default function AdminPanelPage() {
     new Intl.NumberFormat('fa-IR').format(
       Number.isFinite(value) ? value : 0,
     );
+
+  const toAsciiDigits = (value) =>
+    String(value ?? '')
+      .replace(/[۰-۹]/g, (d) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d))
+      .replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d));
+
+  const normalizeNumericInput = (value, { allowNegative = false } = {}) => {
+    const raw = toAsciiDigits(value).trim();
+    const isNegative = allowNegative && raw.startsWith('-');
+    const digits = raw.replace(/\D/g, '');
+    return `${isNegative ? '-' : ''}${digits}`;
+  };
+
+  const formatNumericInput = (value) => {
+    if (value === '' || value === '-') return value;
+    const raw = toAsciiDigits(value);
+    const isNegative = raw.startsWith('-');
+    const digits = raw.replace(/\D/g, '');
+    if (!digits) return isNegative ? '-' : '';
+    const formatted = new Intl.NumberFormat('fa-IR').format(Number(digits));
+    return isNegative ? `-${formatted}` : formatted;
+  };
+
+  const getRemainingDays = (expiresAt) => {
+    if (!expiresAt) return null;
+    const end = new Date(expiresAt);
+    if (Number.isNaN(end.getTime())) return null;
+    const diffMs = end.getTime() - Date.now();
+    return Math.ceil(diffMs / (1000 * 60 * 60 * 24));
+  };
 
   const formatRelativeTime = (timestamp) => {
     if (!timestamp) return 'نامشخص';
@@ -438,6 +461,51 @@ export default function AdminPanelPage() {
     }
   };
 
+  const fetchRechargeCodes = async () => {
+    setRechargeCodesLoading(true);
+    setRechargeCodesError('');
+    try {
+      const response = await fetch(
+        'http://localhost:5000/api/admin/recharge-codes',
+        {
+          credentials: 'include',
+        },
+      );
+      const data = await response.json();
+      if (!response.ok) {
+        throw new Error(data?.message || 'خطا در دریافت کدهای شارژ');
+      }
+      setRechargeCodes(data.codes || []);
+    } catch (error) {
+      setRechargeCodesError(error?.message || 'خطا در دریافت کدهای شارژ');
+    } finally {
+      setRechargeCodesLoading(false);
+    }
+  };
+
+  const handleRechargeDelete = async (codeItem) => {
+    if (!codeItem?.id || rechargeDeleteId === codeItem.id) return;
+    setRechargeDeleteId(codeItem.id);
+    try {
+      const response = await fetch(
+        `http://localhost:5000/api/admin/recharge-codes/${codeItem.id}`,
+        {
+          method: 'DELETE',
+          credentials: 'include',
+        },
+      );
+      const data = await response.json();
+      if (!response.ok) {
+        throw new Error(data?.message || 'خطا در حذف کد شارژ');
+      }
+      setRechargeCodes((prev) => prev.filter((item) => item.id !== codeItem.id));
+    } catch (error) {
+      setRechargeCodesError(error?.message || 'خطا در حذف کد شارژ');
+    } finally {
+      setRechargeDeleteId('');
+    }
+  };
+
   const handleNotificationClick = (notification) => {
     if (notification.type === 'TICKET' && notification.ticket?.id) {
       setSelectedTicketId(notification.ticket.id);
@@ -463,13 +531,48 @@ export default function AdminPanelPage() {
       return;
     }
 
-    const entryFee = Number(tournamentForm.entryFee);
+    const entryType = tournamentForm.entryType;
+    const prizeType = tournamentForm.prizeType;
+    const winnersCount = Number(tournamentForm.winnersCount);
+    const entryFee =
+      entryType === 'FREE' ? 0 : Number(tournamentForm.entryFee);
     const slots = Number(tournamentForm.slots);
+    const prizes = Array.from({ length: winnersCount }, (_, index) => {
+      const place = index + 1;
+      return {
+        place,
+        amount: Number(tournamentForm.prizes[place] || 0),
+      };
+    });
 
     if (!Number.isFinite(entryFee) || entryFee < 0) {
       setTournamentStatus({
         loading: false,
         error: 'مبلغ ورودی نامعتبر است',
+        success: '',
+      });
+      return;
+    }
+    if (entryType === 'FREE' && entryFee !== 0) {
+      setTournamentStatus({
+        loading: false,
+        error: 'مبلغ ورودی برای تورنمنت رایگان باید صفر باشد',
+        success: '',
+      });
+      return;
+    }
+    if (!Number.isFinite(winnersCount) || winnersCount < 1 || winnersCount > 3) {
+      setTournamentStatus({
+        loading: false,
+        error: 'تعداد نفرات برنده نامعتبر است',
+        success: '',
+      });
+      return;
+    }
+    if (prizes.some((item) => !Number.isFinite(item.amount) || item.amount <= 0)) {
+      setTournamentStatus({
+        loading: false,
+        error: 'مقدار جایزه برای همه نفرات برنده الزامی است',
         success: '',
       });
       return;
@@ -508,7 +611,11 @@ export default function AdminPanelPage() {
             game: tournamentForm.game,
             format: tournamentForm.format.trim(),
             entryFee,
+            entryType,
             prize: tournamentForm.prize.trim(),
+            prizeType,
+            winnersCount,
+            prizes,
             startAt: tournamentForm.startAt,
             slots,
             level: tournamentForm.level,
@@ -535,7 +642,15 @@ export default function AdminPanelPage() {
         game: tournamentGames[0],
         format: '',
         entryFee: '',
+        entryType: 'PAID',
         prize: '',
+        prizeType: 'CASH',
+        winnersCount: '1',
+        prizes: {
+          1: '',
+          2: '',
+          3: '',
+        },
         startAt: '',
         slots: '',
         level: tournamentLevels[0],
@@ -555,13 +670,25 @@ export default function AdminPanelPage() {
   };
 
   const handleTournamentEditStart = (tournament) => {
+    const existingPrizes = (tournament.prizes || []).reduce((acc, item) => {
+      acc[item.place] = item.amount;
+      return acc;
+    }, {});
     setEditingTournamentId(tournament.id);
     setTournamentForm({
       title: tournament.title || '',
       game: tournament.game || tournamentGames[0],
       format: tournament.format || '',
       entryFee: tournament.entryFee ?? '',
+      entryType: tournament.entryType || 'PAID',
       prize: tournament.prize || '',
+      prizeType: tournament.prizeType || 'CASH',
+      winnersCount: String(tournament.winnersCount || 1),
+      prizes: {
+        1: existingPrizes[1] ?? '',
+        2: existingPrizes[2] ?? '',
+        3: existingPrizes[3] ?? '',
+      },
       startAt: tournament.startAt
         ? new Date(tournament.startAt).toISOString().slice(0, 16)
         : '',
@@ -581,7 +708,15 @@ export default function AdminPanelPage() {
       game: tournamentGames[0],
       format: '',
       entryFee: '',
+      entryType: 'PAID',
       prize: '',
+      prizeType: 'CASH',
+      winnersCount: '1',
+      prizes: {
+        1: '',
+        2: '',
+        3: '',
+      },
       startAt: '',
       slots: '',
       level: tournamentLevels[0],
@@ -708,6 +843,7 @@ export default function AdminPanelPage() {
     fetchTickets();
     fetchTournaments();
     fetchNotifications();
+    fetchRechargeCodes();
   }, [isAdmin, isLoading]);
 
   useEffect(() => {
@@ -922,6 +1058,84 @@ export default function AdminPanelPage() {
       setUsersError(error?.message || 'خطا در تغییر نقش کاربر');
     } finally {
       setRoleActionId('');
+    }
+  };
+
+  const handleRechargeCreate = async (event) => {
+    event.preventDefault();
+    if (rechargeStatus.loading) return;
+
+    setRechargeStatus({ loading: true, error: '', success: '' });
+
+    const amount = Number(rechargeForm.amount);
+    const maxUses = Number(rechargeForm.maxUses);
+    const expiresInDays = rechargeForm.expiresInDays
+      ? Number(rechargeForm.expiresInDays)
+      : null;
+
+    if (!Number.isFinite(amount) || amount <= 0) {
+      setRechargeStatus({
+        loading: false,
+        error: 'مبلغ کد شارژ نامعتبر است',
+        success: '',
+      });
+      return;
+    }
+
+    if (!Number.isFinite(maxUses) || maxUses < 1) {
+      setRechargeStatus({
+        loading: false,
+        error: 'تعداد دفعات استفاده نامعتبر است',
+        success: '',
+      });
+      return;
+    }
+
+    if (expiresInDays !== null && (!Number.isFinite(expiresInDays) || expiresInDays < 1)) {
+      setRechargeStatus({
+        loading: false,
+        error: 'مدت اعتبار باید حداقل ۱ روز باشد',
+        success: '',
+      });
+      return;
+    }
+
+    try {
+      const response = await fetch('http://localhost:5000/api/admin/recharge-codes', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          code: rechargeForm.code.trim() || undefined,
+          amount,
+          maxUses,
+          expiresInDays: expiresInDays ?? undefined,
+        }),
+      });
+
+      const data = await response.json();
+      if (!response.ok) {
+        throw new Error(data?.message || 'خطا در ساخت کد شارژ');
+      }
+
+      setRechargeStatus({
+        loading: false,
+        error: '',
+        success: `کد شارژ ساخته شد: ${data?.code}`,
+      });
+      setRechargeForm({
+        code: data?.code || '',
+        amount: '',
+        maxUses: '1',
+        expiresInDays: '',
+      });
+      fetchRechargeCodes();
+    } catch (error) {
+      setRechargeStatus({
+        loading: false,
+        error: error?.message || 'خطا در ساخت کد شارژ',
+        success: '',
+      });
     }
   };
 
@@ -1186,7 +1400,10 @@ export default function AdminPanelPage() {
 
         <div className="mt-8 grid gap-6 lg:grid-cols-[1.6fr_1fr]">
           <div className="space-y-6">
-            <div className="rounded-3xl border border-slate-800 bg-slate-900/60 p-6">
+            <div
+              id="admin-notifications"
+              className="rounded-3xl border border-slate-800 bg-slate-900/60 p-6"
+            >
               <div className="flex items-center justify-between">
                 <h2 className="text-xl font-bold">آخرین سفارش‌ها</h2>
                 <Link href="/marketplace" className="text-sm text-slate-400 hover:text-emerald-200">
@@ -1201,7 +1418,7 @@ export default function AdminPanelPage() {
                   >
                     <div>
                       <p className="text-sm text-slate-400">{order.id}</p>
-                      <h3 className="mt-1 font-semibold">{order.user}</h3>
+                      <h3 className="mt-1 text-sm font-semibold">{order.user}</h3>
                     </div>
                     <p className="text-sm text-slate-300">{order.amount}</p>
                     <span className={`inline-flex items-center rounded-full px-3 py-1 text-xs ${order.tone}`}>
@@ -1244,7 +1461,7 @@ export default function AdminPanelPage() {
                     className="flex flex-col gap-3 rounded-2xl border border-slate-800 bg-slate-950/60 p-4 md:flex-row md:items-center md:justify-between"
                   >
                     <div>
-                      <h3 className="font-semibold">
+                      <h3 className="text-sm font-semibold">
                         {user.displayName || user.username}
                       </h3>
                       <p className="mt-1 text-sm text-slate-400">
@@ -1331,48 +1548,15 @@ export default function AdminPanelPage() {
               </div>
             </div>
 
-            <div className="rounded-3xl border border-slate-800 bg-slate-900/60 p-6">
-              <h2 className="text-xl font-bold">وضعیت سیستم</h2>
-              <div className="mt-6 space-y-3 text-sm">
-                {systemStatus.map((item) => (
-                  <div
-                    key={item.label}
-                    className="flex items-center justify-between rounded-xl border border-slate-800 bg-slate-950/60 px-4 py-3"
-                  >
-                    <span className="text-slate-400">{item.label}</span>
-                    <span className={item.tone}>{item.value}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
 
-            <div className="rounded-3xl border border-slate-800 bg-slate-900/60 p-6">
-              <h2 className="text-xl font-bold">کارهای سریع</h2>
-              <div className="mt-6 grid gap-4">
-                {quickActions.map((action) => (
-                  <button
-                    key={action.title}
-                    type="button"
-                    className="flex items-start gap-3 rounded-2xl border border-slate-800 bg-slate-950/60 p-4 text-right transition hover:border-emerald-500/40 hover:bg-slate-950"
-                  >
-                    <span className="rounded-lg bg-emerald-500/15 p-2 text-emerald-200">
-                      {action.icon}
-                    </span>
-                    <span>
-                      <span className="block font-semibold">{action.title}</span>
-                      <span className="block text-xs text-slate-400">
-                        {action.desc}
-                      </span>
-                    </span>
-                  </button>
-                ))}
-              </div>
-            </div>
           </aside>
         </div>
 
         <div className="mt-8 grid gap-6 lg:grid-cols-[1.1fr_1.4fr]">
-          <div className="rounded-3xl border border-slate-800 bg-slate-900/60 p-6">
+          <div
+            id="admin-role-management"
+            className="rounded-3xl border border-slate-800 bg-slate-900/60 p-6"
+          >
             <div className="flex items-center justify-between">
               <h2 className="text-xl font-bold">تیکت‌های پشتیبانی</h2>
               <span className="inline-flex items-center gap-2 rounded-full border border-slate-800 bg-slate-950/60 px-3 py-1 text-xs text-slate-300">
@@ -1482,12 +1666,12 @@ export default function AdminPanelPage() {
                       selectedTicket.name ||
                       'کاربر ناشناس'}
                   </p>
-                  {(selectedTicket.user?.userCode || selectedTicket.user?.email || selectedTicket.email) && (
+                  {(selectedTicket.user?.email || selectedTicket.email || selectedTicket.user?.userCode) && (
                     <p className="mt-1 text-xs text-slate-400">
+                      <span>{selectedTicket.user?.email || selectedTicket.email}</span>
                       {selectedTicket.user?.userCode && (
-                        <span>کد: {selectedTicket.user.userCode} </span>
+                        <span className="mr-2">| کد: {selectedTicket.user.userCode}</span>
                       )}
-                      {selectedTicket.user?.email || selectedTicket.email}
                     </p>
                   )}
                 </div>
@@ -1619,23 +1803,105 @@ export default function AdminPanelPage() {
               </div>
 
               <div>
-                <label className="text-xs text-slate-400">مبلغ ورودی (تومان)</label>
-                <input
-                  type="number"
-                  value={tournamentForm.entryFee}
+                <label className="text-xs text-slate-400">نوع ورودی</label>
+                <select
+                  value={tournamentForm.entryType}
                   onChange={(event) =>
                     setTournamentForm((prev) => ({
                       ...prev,
-                      entryFee: event.target.value,
+                      entryType: event.target.value,
+                      entryFee: event.target.value === 'FREE' ? '0' : prev.entryFee,
+                    }))
+                  }
+                  className="mt-2 w-full rounded-xl border border-slate-800 bg-slate-950/60 px-4 py-3 text-sm text-slate-100 outline-none transition focus:border-emerald-500"
+                >
+                  <option value="PAID">پولی</option>
+                  <option value="FREE">رایگان</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="text-xs text-slate-400">مبلغ ورودی (تومان)</label>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={formatNumericInput(tournamentForm.entryFee)}
+                  disabled={tournamentForm.entryType === 'FREE'}
+                  onChange={(event) =>
+                    setTournamentForm((prev) => ({
+                      ...prev,
+                      entryFee: normalizeNumericInput(event.target.value),
                     }))
                   }
                   placeholder="مثال: 120000"
-                  className="mt-2 w-full rounded-xl border border-slate-800 bg-slate-950/60 px-4 py-3 text-sm text-slate-100 outline-none transition focus:border-emerald-500"
+                  className="mt-2 w-full rounded-xl border border-slate-800 bg-slate-950/60 px-4 py-3 text-sm text-slate-100 outline-none transition focus:border-emerald-500 disabled:cursor-not-allowed disabled:opacity-60"
                 />
               </div>
 
               <div>
-                <label className="text-xs text-slate-400">جایزه</label>
+                <label className="text-xs text-slate-400">نوع جایزه</label>
+                <select
+                  value={tournamentForm.prizeType}
+                  onChange={(event) =>
+                    setTournamentForm((prev) => ({
+                      ...prev,
+                      prizeType: event.target.value,
+                    }))
+                  }
+                  className="mt-2 w-full rounded-xl border border-slate-800 bg-slate-950/60 px-4 py-3 text-sm text-slate-100 outline-none transition focus:border-emerald-500"
+                >
+                  <option value="CASH">پول</option>
+                  <option value="SCORE">امتیاز</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="text-xs text-slate-400">تعداد نفرات برنده</label>
+                <select
+                  value={tournamentForm.winnersCount}
+                  onChange={(event) =>
+                    setTournamentForm((prev) => ({
+                      ...prev,
+                      winnersCount: event.target.value,
+                    }))
+                  }
+                  className="mt-2 w-full rounded-xl border border-slate-800 bg-slate-950/60 px-4 py-3 text-sm text-slate-100 outline-none transition focus:border-emerald-500"
+                >
+                  <option value="1">نفر اول</option>
+                  <option value="2">نفر اول و دوم</option>
+                  <option value="3">نفر اول تا سوم</option>
+                </select>
+              </div>
+
+              <div className="sm:col-span-2 grid gap-3 sm:grid-cols-3">
+                {[1, 2, 3].map((place) => (
+                  <div key={place} className={place > Number(tournamentForm.winnersCount) ? 'opacity-60' : ''}>
+                    <label className="text-xs text-slate-400">
+                      جایزه نفر {place} ({tournamentForm.prizeType === 'SCORE' ? 'امتیاز' : 'تومان'})
+                    </label>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      value={formatNumericInput(tournamentForm.prizes[place])}
+                      disabled={place > Number(tournamentForm.winnersCount)}
+                      onChange={(event) =>
+                        setTournamentForm((prev) => ({
+                          ...prev,
+                          prizes: {
+                            ...prev.prizes,
+                            [place]: normalizeNumericInput(event.target.value),
+                          },
+                        }))
+                      }
+                      placeholder={place === 1 ? 'مثال: 100000' : 'مثال: 50000'}
+                      className="mt-2 w-full rounded-xl border border-slate-800 bg-slate-950/60 px-4 py-3 text-sm text-slate-100 outline-none transition focus:border-emerald-500 disabled:cursor-not-allowed disabled:opacity-60"
+                    />
+                  </div>
+                ))}
+              </div>
+
+              <div className="sm:col-span-2">
+                <label className="text-xs text-slate-400">توضیح جایزه (اختیاری)</label>
                 <input
                   type="text"
                   value={tournamentForm.prize}
@@ -1645,7 +1911,7 @@ export default function AdminPanelPage() {
                       prize: event.target.value,
                     }))
                   }
-                  placeholder="مثال: ۱۲,۰۰۰,۰۰۰ تومان"
+                  placeholder="مثال: جوایز ویژه + مدال"
                   className="mt-2 w-full rounded-xl border border-slate-800 bg-slate-950/60 px-4 py-3 text-sm text-slate-100 outline-none transition focus:border-emerald-500"
                 />
               </div>
@@ -1671,12 +1937,13 @@ export default function AdminPanelPage() {
               <div>
                 <label className="text-xs text-slate-400">ظرفیت</label>
                 <input
-                  type="number"
-                  value={tournamentForm.slots}
+                  type="text"
+                  inputMode="numeric"
+                  value={formatNumericInput(tournamentForm.slots)}
                   onChange={(event) =>
                     setTournamentForm((prev) => ({
                       ...prev,
-                      slots: event.target.value,
+                      slots: normalizeNumericInput(event.target.value),
                     }))
                   }
                   placeholder="مثال: 32"
@@ -2097,7 +2364,7 @@ export default function AdminPanelPage() {
                       <p className="text-xs text-slate-400">
                         کد کاربر: {user.userCode || user._id}
                       </p>
-                      <h3 className="text-sm font-semibold">
+                      <h3 className="text-xs font-semibold">
                         {user.displayName || user.username}
                       </h3>
                       <p className="text-xs text-slate-400">{user.email}</p>
@@ -2170,12 +2437,17 @@ export default function AdminPanelPage() {
                       {isSuperAdmin && !isTargetSuperAdmin && (
                         <div className="flex items-center gap-2">
                           <input
-                            type="number"
-                            value={walletCreditAmount[user._id] ?? ''}
+                            type="text"
+                            inputMode="numeric"
+                            value={formatNumericInput(
+                              walletCreditAmount[user._id] ?? '',
+                            )}
                             onChange={(event) =>
                               setWalletCreditAmount((prev) => ({
                                 ...prev,
-                                [user._id]: event.target.value,
+                                [user._id]: normalizeNumericInput(event.target.value, {
+                                  allowNegative: true,
+                                }),
                               }))
                             }
                             placeholder="مبلغ (مثبت/منفی)"
@@ -2212,12 +2484,15 @@ export default function AdminPanelPage() {
                             ))}
                           </select>
                           <input
-                            type="number"
-                            value={scoreDelta[user._id] ?? ''}
+                            type="text"
+                            inputMode="numeric"
+                            value={formatNumericInput(scoreDelta[user._id] ?? '')}
                             onChange={(event) =>
                               setScoreDelta((prev) => ({
                                 ...prev,
-                                [user._id]: event.target.value,
+                                [user._id]: normalizeNumericInput(event.target.value, {
+                                  allowNegative: true,
+                                }),
                               }))
                             }
                             placeholder="مثلا +۱۰ یا -۵"
@@ -2282,6 +2557,188 @@ export default function AdminPanelPage() {
               </div>
             </div>
           )}
+
+          <div className="rounded-3xl border border-slate-800 bg-slate-900/60 p-6">
+            <div className="flex items-center justify-between">
+              <h2 className="text-xl font-bold">ساخت کد شارژ</h2>
+              <span className="text-xs text-slate-400">برای شارژ کیف پول</span>
+            </div>
+            <p className="mt-2 text-sm text-slate-400">
+              مبلغ، تعداد استفاده و مدت اعتبار را تعیین کنید.
+            </p>
+            <form className="mt-6 space-y-4" onSubmit={handleRechargeCreate}>
+              <div>
+                <label className="text-sm text-slate-400">کد شارژ (اختیاری)</label>
+                <input
+                  type="text"
+                  value={rechargeForm.code}
+                  onChange={(event) =>
+                    setRechargeForm((prev) => ({
+                      ...prev,
+                      code: event.target.value.toUpperCase(),
+                    }))
+                  }
+                  placeholder="مثلا: RC100K"
+                  className="mt-2 w-full rounded-xl border border-slate-800 bg-slate-950/60 px-4 py-3 text-sm outline-none transition focus:border-emerald-500"
+                />
+              </div>
+              <div>
+                <label className="text-sm text-slate-400">مبلغ (تومان)</label>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={formatNumericInput(rechargeForm.amount)}
+                  onChange={(event) =>
+                    setRechargeForm((prev) => ({
+                      ...prev,
+                      amount: normalizeNumericInput(event.target.value),
+                    }))
+                  }
+                  placeholder="مثلا: 100000"
+                  className="mt-2 w-full rounded-xl border border-slate-800 bg-slate-950/60 px-4 py-3 text-sm outline-none transition focus:border-emerald-500"
+                />
+              </div>
+              <div className="grid gap-4 md:grid-cols-2">
+                <div>
+                  <label className="text-sm text-slate-400">تعداد دفعات استفاده</label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={formatNumericInput(rechargeForm.maxUses)}
+                    onChange={(event) =>
+                      setRechargeForm((prev) => ({
+                        ...prev,
+                        maxUses: normalizeNumericInput(event.target.value),
+                      }))
+                    }
+                    placeholder="مثلا: 10"
+                    className="mt-2 w-full rounded-xl border border-slate-800 bg-slate-950/60 px-4 py-3 text-sm outline-none transition focus:border-emerald-500"
+                  />
+                </div>
+                <div>
+                  <label className="text-sm text-slate-400">
+                    مدت اعتبار (روز)
+                  </label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={formatNumericInput(rechargeForm.expiresInDays)}
+                    onChange={(event) =>
+                      setRechargeForm((prev) => ({
+                        ...prev,
+                        expiresInDays: normalizeNumericInput(event.target.value),
+                      }))
+                    }
+                    placeholder="مثلا: 30"
+                    className="mt-2 w-full rounded-xl border border-slate-800 bg-slate-950/60 px-4 py-3 text-sm outline-none transition focus:border-emerald-500"
+                  />
+                </div>
+              </div>
+              {(rechargeStatus.error || rechargeStatus.success) && (
+                <div
+                  className={`rounded-xl border px-4 py-3 text-sm ${
+                    rechargeStatus.error
+                      ? 'border-rose-500/40 bg-rose-500/10 text-rose-200'
+                      : 'border-emerald-500/40 bg-emerald-500/10 text-emerald-200'
+                  }`}
+                >
+                  {rechargeStatus.error || rechargeStatus.success}
+                </div>
+              )}
+              <button
+                type="submit"
+                disabled={rechargeStatus.loading}
+                className="w-full rounded-xl bg-emerald-500/20 px-4 py-3 text-sm font-semibold text-emerald-100 transition hover:bg-emerald-500/30 disabled:opacity-50"
+              >
+                {rechargeStatus.loading ? 'در حال ساخت...' : 'ساخت کد شارژ'}
+              </button>
+            </form>
+          </div>
+
+          <div className="rounded-3xl border border-slate-800 bg-slate-900/60 p-6">
+            <div className="flex items-center justify-between">
+              <h2 className="text-xl font-bold">لیست کدهای شارژ</h2>
+              <button
+                type="button"
+                onClick={fetchRechargeCodes}
+                className="rounded-xl border border-slate-700 bg-slate-900/60 px-3 py-2 text-xs text-slate-200 transition hover:border-emerald-400/70"
+              >
+                بروزرسانی
+              </button>
+            </div>
+            <p className="mt-2 text-sm text-slate-400">
+              وضعیت اعتبار، تعداد استفاده و مبلغ هر کد را ببینید یا حذف کنید.
+            </p>
+            {rechargeCodesError && (
+              <div className="mt-4 rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-sm text-rose-200">
+                {rechargeCodesError}
+              </div>
+            )}
+            <div className="mt-5 space-y-3 max-h-[360px] overflow-y-auto pr-1 themed-scrollbar">
+              {rechargeCodesLoading && (
+                <div className="rounded-2xl border border-slate-800 bg-slate-950/60 p-4 text-sm text-slate-300">
+                  در حال دریافت کدها...
+                </div>
+              )}
+              {!rechargeCodesLoading && rechargeCodes.length === 0 && (
+                <div className="rounded-2xl border border-slate-800 bg-slate-950/60 p-4 text-sm text-slate-300">
+                  کدی برای نمایش وجود ندارد.
+                </div>
+              )}
+              {rechargeCodes.map((item) => {
+                const remainingDays = getRemainingDays(item.expiresAt);
+                const isExpired =
+                  typeof remainingDays === 'number' && remainingDays <= 0;
+                const isMaxed =
+                  Number(item.usedCount || 0) >= Number(item.maxUses || 0);
+                const statusLabel = isExpired
+                  ? 'منقضی شده'
+                  : isMaxed
+                    ? 'تکمیل ظرفیت'
+                    : 'فعال';
+                const statusTone = isExpired
+                  ? 'bg-rose-500/15 text-rose-200'
+                  : isMaxed
+                    ? 'bg-amber-500/15 text-amber-200'
+                    : 'bg-emerald-500/15 text-emerald-200';
+
+                return (
+                  <div
+                    key={item.id}
+                    className="flex flex-col gap-4 rounded-2xl border border-slate-800 bg-slate-950/60 p-4 md:flex-row md:items-center md:justify-between"
+                  >
+                    <div className="space-y-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm font-semibold">{item.code}</span>
+                        <span className={`rounded-full px-3 py-1 text-xs ${statusTone}`}>
+                          {statusLabel}
+                        </span>
+                      </div>
+                      <div className="text-xs text-slate-400">
+                        مبلغ: {formatCurrency(item.amount)} تومان
+                      </div>
+                      <div className="flex flex-wrap gap-3 text-xs text-slate-400">
+                        <span>
+                          استفاده شده: {formatNumber(item.usedCount)} از {formatNumber(item.maxUses)}
+                        </span>
+                        <span>
+                          مهلت: {remainingDays == null ? 'نامحدود' : `${formatNumber(Math.max(remainingDays, 0))} روز`}
+                        </span>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={rechargeDeleteId === item.id}
+                      onClick={() => handleRechargeDelete(item)}
+                      className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-200 transition hover:border-rose-400/70 disabled:opacity-50"
+                    >
+                      {rechargeDeleteId === item.id ? 'در حال حذف...' : 'حذف کد'}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
 
           <div className="rounded-3xl border border-slate-800 bg-slate-900/60 p-6">
             <h2 className="text-xl font-bold">افزودن کاربر جدید</h2>

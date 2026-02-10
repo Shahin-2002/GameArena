@@ -17,6 +17,7 @@ export default function GameArenaLanding() {
   const [hoveredGame, setHoveredGame] = useState(null);
   const [activeUsers, setActiveUsers] = useState(null);
   const [displayActiveUsers, setDisplayActiveUsers] = useState(0);
+  const [totalTournaments, setTotalTournaments] = useState(null);
   const { user } = useAuth();
 
   const games = [
@@ -128,6 +129,26 @@ export default function GameArenaLanding() {
   }, []);
 
   useEffect(() => {
+    const fetchTournamentsCount = async () => {
+      try {
+        const response = await fetch("http://localhost:5000/api/tournaments", {
+          method: "GET",
+          headers: { "Content-Type": "application/json" },
+        });
+
+        const data = await response.json();
+        if (Array.isArray(data?.tournaments)) {
+          setTotalTournaments(data.tournaments.length);
+        }
+      } catch (error) {
+        console.error("Error fetching tournaments:", error);
+      }
+    };
+
+    fetchTournamentsCount();
+  }, []);
+
+  useEffect(() => {
     if (typeof activeUsers !== "number") {
       return;
     }
@@ -215,7 +236,11 @@ export default function GameArenaLanding() {
                 <div className="text-sm text-gray-500">کاربر فعال</div>
               </div>
               <div>
-                <div className="text-3xl font-bold text-pink-400">500+</div>
+                <div className="text-3xl font-bold text-pink-400">
+                  {typeof totalTournaments === "number"
+                    ? totalTournaments.toLocaleString()
+                    : "—"}
+                </div>
                 <div className="text-sm text-gray-500">تورنومنت برگزار شده</div>
               </div>
               <div>

@@ -106,6 +106,21 @@ const userSchema = new mongoose.Schema(
           type: Number,
           required: true,
         },
+        reason: {
+          type: String,
+          trim: true,
+          maxlength: 100,
+        },
+        reference: {
+          type: String,
+          trim: true,
+          maxlength: 120,
+        },
+        source: {
+          type: String,
+          trim: true,
+          maxlength: 60,
+        },
         createdAt: {
           type: Date,
           default: Date.now,

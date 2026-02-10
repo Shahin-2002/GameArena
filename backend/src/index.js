@@ -11,6 +11,8 @@ import authRoutes from "./routes/auth.routes.js";
 import ticketRoutes from "./routes/ticket.routes.js";
 import adminRoutes from "./routes/admin.routes.js";
 import tournamentRoutes from "./routes/tournament.routes.js";
+import rechargeRoutes from "./routes/recharge.routes.js";
+import scoreboardRoutes from "./routes/scoreboard.routes.js";
 
 dotenv.config();
 
@@ -37,6 +39,8 @@ app.use("/api/auth", authRoutes);
 app.use("/api/tickets", ticketRoutes);
 app.use("/api/admin", adminRoutes);
 app.use("/api/tournaments", tournamentRoutes);
+app.use("/api/recharge-codes", rechargeRoutes);
+app.use("/api/scores", scoreboardRoutes);
 
 // تست ارسال ایمیل
 

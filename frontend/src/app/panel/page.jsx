@@ -84,6 +84,9 @@ export default function UserPanelPage() {
   const [registrations, setRegistrations] = useState([]);
   const [registrationsLoading, setRegistrationsLoading] = useState(true);
   const [registrationsError, setRegistrationsError] = useState('');
+  const [redeemCode, setRedeemCode] = useState('');
+  const [redeemStatus, setRedeemStatus] = useState({ type: '', message: '' });
+  const [redeemLoading, setRedeemLoading] = useState(false);
 
   const gameOptions = useMemo(
     () => [
@@ -586,6 +589,53 @@ export default function UserPanelPage() {
     }
   };
 
+  const handleRedeemCode = async (event) => {
+    event.preventDefault();
+    if (redeemLoading) return;
+
+    const code = redeemCode.trim();
+    if (!code) {
+      setRedeemStatus({ type: 'error', message: 'کد شارژ را وارد کنید.' });
+      return;
+    }
+
+    setRedeemLoading(true);
+    setRedeemStatus({ type: '', message: '' });
+
+    try {
+      const response = await fetch(
+        'http://localhost:5000/api/recharge-codes/redeem',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify({ code }),
+        },
+      );
+
+      const data = await response.json();
+      if (!response.ok) {
+        throw new Error(data?.message || 'خطا در استفاده از کد شارژ');
+      }
+
+      setAuthFromData(data, displayName);
+      setRedeemStatus({
+        type: 'success',
+        message: `کیف پول شما ${formatCurrency(
+          data?.recharge?.amount ?? 0,
+        )} تومان شارژ شد.`,
+      });
+      setRedeemCode('');
+    } catch (error) {
+      setRedeemStatus({
+        type: 'error',
+        message: error?.message || 'خطا در استفاده از کد شارژ',
+      });
+    } finally {
+      setRedeemLoading(false);
+    }
+  };
+
   const filteredTickets = useMemo(() => {
     if (ticketFilter === 'ALL') return tickets;
     return tickets.filter((ticket) => ticket.status === ticketFilter);
@@ -660,13 +710,54 @@ export default function UserPanelPage() {
               </div>
             </div>
           </div>
+          <div className="mt-6 rounded-2xl border border-gray-800 bg-gray-900/60 p-5">
+            <div className="flex items-center justify-between">
+              <div>
+                <h2 className="text-lg font-bold">شارژ با کد</h2>
+                <p className="mt-1 text-sm text-gray-400">
+                  کد شارژ را وارد کنید تا موجودی شما افزایش یابد.
+                </p>
+              </div>
+              <ShieldCheck className="h-5 w-5 text-emerald-300" />
+            </div>
+            <form className="mt-4 flex flex-col gap-3 sm:flex-row" onSubmit={handleRedeemCode}>
+              <input
+                type="text"
+                value={redeemCode}
+                onChange={(event) => setRedeemCode(event.target.value.toUpperCase())}
+                placeholder="مثلا: RC100K"
+                className="flex-1 rounded-xl border border-gray-800 bg-gray-950/60 px-4 py-3 text-sm outline-none transition focus:border-purple-500"
+              />
+              <button
+                type="submit"
+                disabled={redeemLoading}
+                className="rounded-xl bg-purple-600 px-4 py-3 text-sm font-semibold text-white transition hover:bg-purple-500 disabled:opacity-60"
+              >
+                {redeemLoading ? 'در حال بررسی...' : 'اعمال کد'}
+              </button>
+            </form>
+            {redeemStatus.message && (
+              <div
+                className={`mt-3 rounded-xl border px-4 py-3 text-sm ${
+                  redeemStatus.type === 'success'
+                    ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-200'
+                    : 'border-red-500/40 bg-red-500/10 text-red-200'
+                }`}
+              >
+                {redeemStatus.message}
+              </div>
+            )}
+          </div>
         </div>
       </section>
 
       <section className="container mx-auto px-4 py-12">
         <div className="grid gap-6 lg:grid-cols-[1.2fr_1fr]">
           <div className="space-y-6">
-            <div className="rounded-3xl border border-gray-800 bg-gray-900/60 p-6">
+            <div
+              id="scores"
+              className="rounded-3xl border border-gray-800 bg-gray-900/60 p-6"
+            >
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div className="space-y-1">
                   <div className="flex items-center gap-2 text-purple-200">

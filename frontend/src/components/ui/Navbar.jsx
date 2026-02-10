@@ -24,14 +24,23 @@ function Navbar() {
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
   const [isMobileUserMenuOpen, setIsMobileUserMenuOpen] = useState(false);
   const [isLogoutModalOpen, setIsLogoutModalOpen] = useState(false);
+  const [isScoresDropdownOpen, setIsScoresDropdownOpen] = useState(false);
   const closeTimerRef = useRef(null);
+  const scoresCloseTimerRef = useRef(null);
   const router = useRouter();
   const { user, walletBalance, isLoggedIn, clearAuth } = useAuth();
   const displayName = user?.displayName || user?.username || user?.name || 'کاربر';
+  const totalScore =
+    user?.scores?.total ?? user?.totalScore ?? user?.score ?? 0;
   const isAdmin =
     ['ADMIN', 'SUPER_ADMIN'].includes(user?.role?.toUpperCase?.() || '');
+  const [isScoresMenuOpen, setIsScoresMenuOpen] = useState(false);
 
   const formatCurrency = (value) =>
+    new Intl.NumberFormat('fa-IR').format(
+      Number.isFinite(value) ? value : 0,
+    );
+  const formatNumber = (value) =>
     new Intl.NumberFormat('fa-IR').format(
       Number.isFinite(value) ? value : 0,
     );
@@ -58,8 +67,28 @@ function Navbar() {
       if (closeTimerRef.current) {
         clearTimeout(closeTimerRef.current);
       }
+      if (scoresCloseTimerRef.current) {
+        clearTimeout(scoresCloseTimerRef.current);
+      }
     };
   }, []);
+
+  const openScoresMenu = () => {
+    if (scoresCloseTimerRef.current) {
+      clearTimeout(scoresCloseTimerRef.current);
+      scoresCloseTimerRef.current = null;
+    }
+    setIsScoresDropdownOpen(true);
+  };
+
+  const scheduleCloseScoresMenu = () => {
+    if (scoresCloseTimerRef.current) {
+      clearTimeout(scoresCloseTimerRef.current);
+    }
+    scoresCloseTimerRef.current = setTimeout(() => {
+      setIsScoresDropdownOpen(false);
+    }, 300);
+  };
 
   useEffect(() => {
     if (isMenuOpen) {
@@ -99,6 +128,14 @@ function Navbar() {
     },
     { label: 'درباره ما', href: '/about', icon: <User className="w-5 h-5" /> },
   ];
+  const scoreMenuItems = [
+    { label: 'امتیاز کل', href: '/scores?tab=total' },
+    { label: 'پلاتو', href: '/scores?tab=plato' },
+    { label: 'پابجی', href: '/scores?tab=pubg' },
+    { label: 'کال اف دیوتی', href: '/scores?tab=cod' },
+    { label: 'کلش رویال', href: '/scores?tab=clashRoyale' },
+    { label: 'کلش آف کلنز', href: '/scores?tab=clashOfClans' },
+  ];
 
   const handleLogout = async () => {
     if (isLoggingOut) return;
@@ -134,6 +171,9 @@ function Navbar() {
   const toggleMobileUserMenu = () => {
     setIsMobileUserMenuOpen((prev) => !prev);
   };
+  const toggleMobileScoresMenu = () => {
+    setIsScoresMenuOpen((prev) => !prev);
+  };
 
   return (
     <>
@@ -164,6 +204,40 @@ function Navbar() {
               <Link href="/tournaments" className="hover:text-purple-400 transition">
                 تورنمنت‌ها
               </Link>
+              <div
+                className="relative"
+                onMouseEnter={openScoresMenu}
+                onMouseLeave={scheduleCloseScoresMenu}
+              >
+                <button
+                  type="button"
+                  className="flex items-center gap-1 hover:text-purple-400 transition"
+                >
+                  امتیازها
+                  <ChevronDown className="w-4 h-4" />
+                </button>
+                <div
+                  className={`absolute right-0 mt-2 w-44 transition ${
+                    isScoresDropdownOpen
+                      ? 'opacity-100 translate-y-0 pointer-events-auto'
+                      : 'opacity-0 translate-y-1 pointer-events-none'
+                  }`}
+                  onMouseEnter={openScoresMenu}
+                  onMouseLeave={scheduleCloseScoresMenu}
+                >
+                  <div className="rounded-lg border border-gray-800 bg-gray-900 shadow-xl overflow-hidden">
+                    {scoreMenuItems.map((item) => (
+                      <Link
+                        key={item.label}
+                        href={item.href}
+                        className="block px-4 py-2 text-sm hover:bg-gray-800 transition"
+                      >
+                        {item.label}
+                      </Link>
+                    ))}
+                  </div>
+                </div>
+              </div>
               <Link href="/rules" className="hover:text-purple-400 transition">
                 قوانین
               </Link>
@@ -185,7 +259,13 @@ function Navbar() {
                 >
                   <button className="px-4 py-2 cursor-pointer text-sm border border-gray-700 rounded-lg hover:border-purple-500 transition flex items-center gap-2">
                     <User className="w-4 h-4" />
-                    <span>{displayName}</span>
+                    <span className="flex items-center gap-2">
+                      <span>{displayName}</span>
+                      <span className="inline-flex items-center gap-1 rounded-full border border-purple-400/30 bg-purple-500/10 px-2 py-0.5 text-xs text-purple-200">
+                        <Trophy className="h-3 w-3 text-purple-300" />
+                        {formatNumber(totalScore)}
+                      </span>
+                    </span>
                   </button>
                   <div
                     className={`absolute right-0 mt-2 w-48 transition ${
@@ -277,6 +357,39 @@ function Navbar() {
                   </span>
                 </a>
               ))}
+              <button
+                type="button"
+                onClick={toggleMobileScoresMenu}
+                className="w-full flex items-center justify-between gap-3 px-4 py-3 rounded-lg hover:bg-gray-800 transition"
+              >
+                <span className="flex items-center gap-3">
+                  <Trophy className="w-5 h-5 text-gray-400" />
+                  <span>امتیازها</span>
+                </span>
+                <ChevronDown
+                  className={`w-4 h-4 transition ${
+                    isScoresMenuOpen ? 'rotate-180' : ''
+                  }`}
+                />
+              </button>
+              <div
+                className={`overflow-hidden transition-all duration-300 ${
+                  isScoresMenuOpen ? 'max-h-64 opacity-100' : 'max-h-0 opacity-0'
+                }`}
+              >
+                <div className="mt-1 space-y-1 pr-2">
+                  {scoreMenuItems.map((item) => (
+                    <Link
+                      key={item.label}
+                      href={item.href}
+                      onClick={() => setIsMenuOpen(false)}
+                      className="block rounded-lg px-4 py-2 text-sm text-gray-300 hover:bg-gray-800 transition"
+                    >
+                      {item.label}
+                    </Link>
+                  ))}
+                </div>
+              </div>
             </nav>
 
             {/* Mobile Auth Buttons */}
@@ -288,7 +401,13 @@ function Navbar() {
                 >
                   <span className="flex items-center gap-2">
                     <User className="w-4 h-4" />
-                    {displayName}
+                    <span className="flex items-center gap-2">
+                      <span>{displayName}</span>
+                      <span className="inline-flex items-center gap-1 rounded-full border border-purple-400/30 bg-purple-500/10 px-2 py-0.5 text-xs text-purple-200">
+                        <Trophy className="h-3 w-3 text-purple-300" />
+                        {formatNumber(totalScore)}
+                      </span>
+                    </span>
                   </span>
                   <ChevronDown
                     className={`w-4 h-4 transition ${
